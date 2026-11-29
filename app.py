@@ -1,4 +1,4 @@
-"""Smart Document Reader & Data Extractor — Streamlit app (v8 Day 12 Fix)."""
+"""Smart Document Reader & Data Extractor — Streamlit app (v11 Day 13 SciSpace UI)."""
 
 import os
 import re
@@ -21,7 +21,6 @@ from modules.redactor import redact_text
 from modules.timeline import build_timeline, timeline_to_csv
 from modules.contact_card import build_contacts, card_to_vcard
 from modules.anomaly_alerts import detect_anomalies
-from modules.duplicate_check import similarity as doc_similarity
 from modules.ai_chat import answer_with_context
 from modules.tts import synthesize as tts_synthesize
 from modules.smart_highlights import find_highlights, highlights_to_csv
@@ -135,16 +134,22 @@ def render_upload():
     return "batch", uploaded_list
 
 
+@st.cache_data(show_spinner=False)
+def _cached_extract(file_bytes, filename):
+    """Day 13: Cache extraction so re-clicking doesn't re-OCR the same file."""
+    return extract_text(file_bytes, filename)
+
+
 def run_single(uploaded):
     with st.spinner("Extracting text…"):
         try:
-            result = extract_text(uploaded.getvalue(), uploaded.name)
+            result = _cached_extract(uploaded.getvalue(), uploaded.name)
         except Exception as exc:
             st.error(f"Extraction failed: {exc}")
             return
     if not result["text"].strip():
         st.warning("No text was extracted. The file may be blank.")
-        return  # <-- DAY 12 BUG FIX
+        return
     _apply_result(uploaded.name, result)
 
 
@@ -152,7 +157,7 @@ def run_batch(uploaded_list):
     st.session_state.batch = []
     for uploaded in uploaded_list:
         try:
-            result = extract_text(uploaded.getvalue(), uploaded.name)
+            result = _cached_extract(uploaded.getvalue(), uploaded.name)
             _apply_result(uploaded.name, result)
             st.session_state.batch.append({
                 "filename": uploaded.name,
@@ -171,23 +176,158 @@ def render_details():
     meta = st.session_state.meta
     if not meta:
         return
-    lang = st.session_state.language
+
     stats = st.session_state.stats
+    lang = st.session_state.language
     senti = st.session_state.sentiment.get("overall") or {}
     alerts = st.session_state.alerts
-    c1, c2, c3, c4, c5, c6 = st.columns(6)
-    c1.metric("File", meta.get("filename", "—"))
-    c2.metric("Pages", meta.get("page_count", 0))
-    c3.metric("OCR pages", meta.get("ocr_pages", 0))
-    c4.metric("Words", stats.get("words", 0))
-    c5.metric("Language", f"{lang.get('name', '—')} ({lang.get('confidence', 0)})")
+
+    c1, c2, c3 = st.columns(3)
+    c1.metric("📄 File", meta.get("filename", "—"))
+    c2.metric("📖 Pages", meta.get("page_count", 0))
+    c3.metric("🔍 OCR Pages", meta.get("ocr_pages", 0))
+
+    c4, c5, c6 = st.columns(3)
+    c4.metric("📝 Words", stats.get("words", 0))
+    c5.metric("🌐 Language", f"{lang.get('name', '—')}")
     if senti:
-        c6.metric("Mood", senti.get("label", "—"))
+        c6.metric("😊 Mood", senti.get("label", "—"))
+    else:
+        c6.metric("😊 Mood", "—")
+
     if alerts:
-        st.warning(f"⚠️ {len(alerts)} alert(s) — see 🚨 Alerts")
+        st.warning(f"⚠️ {len(alerts)} alert(s) detected — check the 🚨 Alerts tab")
 
 
 # ------------------- TABS -------------------
+
+def tab_welcome():
+    # Hero Section
+    st.title("📄 Smart Document Reader & Data Extractor")
+    st.subheader("Extract, analyze, and chat with your PDFs in seconds.")
+    st.write("Drag & drop your PDF, JPG, or PNG to get started. No software required.")
+    st.divider()
+
+    # --- Feature Cards ---
+    st.markdown("## Why use this app?")
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        st.markdown("### 📑 **Extract Text**")
+        st.caption("Text, tables & structured data from PDFs or scanned images.")
+    with col2:
+        st.markdown("### 🧠 **AI Analysis**")
+        st.caption("Auto summaries, entity detection, and language identification.")
+    with col3:
+        st.markdown("### 💬 **Chat with Docs**")
+        st.caption("Ask questions and get answers with page-number evidence.")
+
+    st.divider()
+
+    # --- Expandable Features (SciSpace style) ---
+    st.markdown("## Explore Features")
+
+    with st.expander("🔍 **Text & Table Extraction**", expanded=False):
+        st.markdown("""
+        - **PDF text extraction** via `pdfplumber` — preserves layout and reading order
+        - **Table detection** — auto-detects and renders tables as DataFrames (downloadable as CSV)
+        - **OCR fallback** for scanned PDFs and images using RapidOCR (no Tesseract required)
+        - **Multi-page support** — browse extracted text page-by-page
+        """)
+
+    with st.expander("🧠 **AI-Powered Analysis**", expanded=False):
+        st.markdown("""
+        - **Extractive summary** with key points (offline, no LLM)
+        - **Structured info extraction** — names, emails, phones, dates, addresses
+        - **Business entities** — invoices, GST, PAN, Aadhaar, IFSC, amounts, URLs
+        - **Sentiment analysis** — per-sentence polarity + overall mood
+        - **Language detection** — automatic with confidence score
+        - **Keyword extraction** (TF-IDF) + top phrases
+        """)
+
+    with st.expander("💬 **AI Chat with Documents**", expanded=False):
+        st.markdown("""
+        - **Ask any question** about the document in plain English
+        - **Follow-up questions** — the app uses your previous questions as context
+        - **Source evidence** — each answer shows the page number and a snippet
+        - **Fully offline** — no internet, no API keys, no LLM
+        """)
+
+    with st.expander("📤 **Export & Cloud Storage**", expanded=False):
+        st.markdown("""
+        - **Export formats** — TXT, CSV, JSON, PDF report
+        - **Contact cards** — exportable as vCard (.vcf)
+        - **Timeline export** — all detected dates sorted chronologically
+        - **Cloud storage** — save to Supabase PostgreSQL via FastAPI backend
+        - **History** — search, load, and delete saved documents
+        """)
+
+    with st.expander("🕵️ **Privacy & Security**", expanded=False):
+        st.markdown("""
+        - **PII redaction** — one-click masked version of emails, phones, names, addresses
+        - **Anomaly alerts** — flags Aadhaar-like numbers, PAN-like numbers, expired dates, large amounts
+        - **Duplicate detection** — warns if a document matches one you've already processed
+        - **No data leaves your machine** — all processing is local; only saves go to your Supabase DB
+        """)
+
+    st.divider()
+
+    # --- How to Use ---
+    st.markdown("## How To Use")
+    st.markdown("""
+    **1. Upload** — Drag & drop a PDF, JPG, or PNG on the main screen (max 25 MB).
+
+    **2. Extract** — Click **🚀 Extract Document** to process the file.
+
+    **3. Explore** — Use the left sidebar to view the summary, chat with the doc, extract tables, and more.
+
+    **4. Save** — Click **💾 Save to Cloud** to store the results in Supabase.
+    """)
+
+    st.divider()
+
+    # --- FAQ Section (SciSpace style) ---
+    st.markdown("## Frequently Asked Questions")
+
+    with st.expander("What file types are supported?"):
+        st.markdown("""
+        **PDF, JPG, JPEG, and PNG.** Scanned PDFs are handled via OCR (RapidOCR — no Tesseract needed).
+        Digital PDFs are processed via `pdfplumber` for maximum accuracy.
+        """)
+
+    with st.expander("What's the maximum file size?"):
+        st.markdown("""
+        **25 MB per file** (single mode) or **up to 5 files** in batch mode.
+        If you need to process a larger file, split it first.
+        """)
+
+    with st.expander("Do I need an internet connection?"):
+        st.markdown("""
+        **Only for saving to the cloud.** Text extraction, OCR, summarization, AI chat, sentiment analysis, and all other features work **fully offline**.
+        The Save feature requires the FastAPI backend + Supabase connection.
+        """)
+
+    with st.expander("Where is my data stored?"):
+        st.markdown("""
+        All processing happens **locally on your machine**. When you click Save, the data is sent to your **own Supabase PostgreSQL database** via the FastAPI backend — nothing is sent to third parties.
+        """)
+
+    with st.expander("Can I use this for scanned documents?"):
+        st.markdown("""
+        **Yes.** Upload a JPG/PNG or a scanned PDF. RapidOCR processes the image and extracts text automatically.
+        The first OCR run may take a few seconds; subsequent runs are cached.
+        """)
+
+    with st.expander("How does the AI chat work?"):
+        st.markdown("""
+        The chat uses **extractive question answering** — it scores every sentence in the document against your question using keyword overlap + context-aware boosting, then returns the top 3 most relevant sentences with page numbers.
+        No LLM, no API key, no internet required.
+        """)
+
+    st.divider()
+
+    # --- Call to Action ---
+    st.success("👈 **Ready to start?** Upload your first document from the main screen.")
+
 
 def tab_text():
     if st.session_state.pages:
@@ -689,13 +829,12 @@ def tab_export():
 
 
 def tab_history():
-    st.markdown("### 📚 Document History (via Backend API)")
+    st.markdown("### 📚 Document History")
+    st.caption("Fetched from the FastAPI backend → Supabase PostgreSQL")
 
     if not api_health_check():
-        st.warning(
-            "⚠️ Backend is not reachable at http://127.0.0.1:8000. "
-            "Start it in another terminal: `uvicorn backend.main:app --reload`"
-        )
+        st.error("❌ **Backend is offline.** Start it in another terminal:")
+        st.code("uvicorn backend.main:app --reload", language="powershell")
         return
 
     col_search, col_refresh = st.columns([3, 1])
@@ -712,7 +851,7 @@ def tab_history():
 
     if not docs:
         st.info("No saved documents found. Extract a document and click "
-                "**💾 Save via Backend API**.")
+                "**💾 Save to Cloud**.")
         return
 
     if search_query:
@@ -759,6 +898,7 @@ def render_sidebar():
     st.sidebar.markdown("Select a tool:")
     
     menu_items = {
+        "🏠 Welcome": tab_welcome,
         "📄 Extracted Text": tab_text,
         "🧠 Summary": tab_summary,
         "🔎 Structured Info": tab_info,
@@ -793,27 +933,28 @@ def render_sidebar():
 
 def main():
     init_state()
+
     st.title("📄 Smart Document Reader & Data Extractor")
-    st.caption("Upload → Extract → Analyse → Chat → Export.")
+    st.caption("🚀 **AI-powered document processing** — Upload, Extract, Analyze, Chat, and Export.")
+    st.divider()
 
     mode, uploaded = render_upload()
-    col1, col2 = st.columns(2)
+
+    col1, col2, col3 = st.columns(3)
     with col1:
-        if st.button("🚀 Extract", type="primary", disabled=uploaded is None):
+        if st.button("🚀 Extract Document", type="primary",
+                     use_container_width=True,
+                     disabled=uploaded is None):
             if mode == "single":
                 run_single(uploaded)
             else:
                 run_batch(uploaded)
-    with col2:
-        if st.button("♻️ Reset"):
-            reset_state()
-            st.rerun()
 
-    render_details()
-    
-    if st.session_state.extracted_text:
-        if st.button("💾 Save via Backend API", type="secondary"):
-            with st.spinner("Sending document to backend API…"):
+    with col2:
+        if st.button("💾 Save to Cloud", type="secondary",
+                     use_container_width=True,
+                     disabled=not st.session_state.extracted_text):
+            with st.spinner("Sending to backend API…"):
                 res = api_save_document(
                     filename=st.session_state.filename,
                     text=st.session_state.extracted_text,
@@ -824,10 +965,16 @@ def main():
             if res:
                 new_id = (res.get("data") or {}).get("id")
                 st.success(
-                    f"✅ '{st.session_state.filename}' saved via backend! "
-                    f"(ID: {new_id})"
+                    f"✅ '{st.session_state.filename}' saved to cloud! (ID: {new_id})"
                 )
 
+    with col3:
+        if st.button("♻️ Reset App", type="secondary",
+                     use_container_width=True):
+            reset_state()
+            st.rerun()
+
+    render_details()
     st.divider()
     render_sidebar()
 
