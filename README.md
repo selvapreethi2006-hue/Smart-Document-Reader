@@ -4,7 +4,7 @@ An AI-powered document processing application built with **Python + Streamlit**.
 Upload PDFs or images → extract text (OCR for scans) → summarize → extract structured
 data → chat with your document → export as TXT / CSV / JSON / PDF report.
 
-The project now features a **full 3-tier architecture**:
+The project features a **full 3-tier architecture**:
 **Streamlit Frontend (8501) → FastAPI Backend (8000) → Supabase PostgreSQL**.
 
 ## Features
@@ -39,6 +39,12 @@ The project now features a **full 3-tier architecture**:
 - ☁️ **Cloud Database (Supabase)** — Save, search, and load extracted documents securely to a PostgreSQL cloud database.
 - 🚀 **FastAPI Backend** — REST API with GET, POST, and DELETE endpoints.
 - 🔗 **Frontend ↔ Backend Integration** — Streamlit communicates with the backend via an API client using HTTP requests.
+
+### UI/UX (Day 13)
+- 🏠 **Welcome landing page** — SciSpace/Smallpdf-inspired design with hero section, feature cards, expandable feature details, and FAQ
+- 📱 **Fully responsive** — tested on Desktop, Laptop, Tablet, and Mobile
+- ⚡ **Cached extraction** — `@st.cache_data` avoids re-OCRing the same file
+- 🎯 **Clear navigation** — 25-item sidebar with icons
 
 ## Tech Stack
 
